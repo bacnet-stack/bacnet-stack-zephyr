@@ -740,7 +740,7 @@ config BACNET_FILE_PATH_RESTRICTED
 config BACNET_FILE_ALLOWED_DIRS_MAX
     int "Maximum number of allowed file directory prefixes"
     range 1 255
-    default 8
+    default 2
     depends on BACNET_FILE_PATH_RESTRICTED
     help
         Maximum number of allowed directory prefixes stored for BACnet
@@ -749,7 +749,7 @@ config BACNET_FILE_ALLOWED_DIRS_MAX
 config BACNET_FILE_ALLOWED_DIR_LEN_MAX
     int "Maximum length of a normalized allowed file directory prefix"
     range 16 4096
-    default 256
+    default 64
     depends on BACNET_FILE_PATH_RESTRICTED
     help
         Maximum length in bytes (including NUL terminator) of a normalized
@@ -1106,7 +1106,7 @@ config BACNET_BASIC_OBJECT_TRENDLOG
 config MAX_TREND_LOGS
     int "Maximum number of Trend Log objects"
     range 1 65535
-    default 8
+    default 1
     depends on BACNET_BASIC_OBJECT_TRENDLOG
     help
         Maximum number of BACnet Trend Log object instances.
@@ -1114,7 +1114,7 @@ config MAX_TREND_LOGS
 config TL_MAX_ENTRIES
     int "Maximum number of log records per Trend Log object"
     range 1 65535
-    default 1000
+    default 32
     depends on BACNET_BASIC_OBJECT_TRENDLOG
     help
         Maximum number of buffered log entries per BACnet Trend Log object.

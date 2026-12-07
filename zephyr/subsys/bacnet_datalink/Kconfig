@@ -35,7 +35,7 @@ config DLMSTP_MAX_INFO_FRAMES
 config MAX_BBMD6_ENTRIES
     int "Maximum number of IPv6 Broadcast Distribution Table entries"
     range 1 65535
-    default 128
+    default 5
     depends on BACDL_BIP6
     help
       Maximum number of Broadcast Distribution Table (BDT) entries for
@@ -44,7 +44,7 @@ config MAX_BBMD6_ENTRIES
 config MAX_FD6_ENTRIES
     int "Maximum number of IPv6 Foreign Device Table entries"
     range 1 65535
-    default 128
+    default 5
     depends on BACDL_BIP6
     help
       Maximum number of Foreign Device Table (FDT) entries for
@@ -53,7 +53,7 @@ config MAX_FD6_ENTRIES
 config BVLC6_PENDING_PDU_MAX
     int "Maximum number of pending IPv6 PDUs waiting for VMAC resolution"
     range 0 255
-    default 4
+    default 1
     depends on BACDL_BIP6
     help
       Maximum number of pending BACnet/IPv6 PDUs queued while waiting for
