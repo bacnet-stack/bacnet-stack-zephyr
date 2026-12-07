@@ -141,8 +141,9 @@ config BACAPP_TYPES_EXTRA
        CALENDAR_ENTRY, SPECIAL_EVENT, HOST_N_PORT,
        DEVICE_OBJECT_PROPERTY_REFERENCE, DEVICE_OBJECT_REFERENCE,
        OBJECT_PROPERTY_REFERENCE, DESTINATION, BDT_ENTRY, FDT_ENTRY,
-       ACTION_COMMAND, SCALE, SHED_LEVEL, ACCESS_RULE, CHANNEL_VALUE,
-       TIMER_VALUE, LOG_RECORD, and SECURE_CONNECT
+       VMAC_ENTRY, ACTION_COMMAND, SCALE, SHED_LEVEL, ACCESS_RULE,
+       CHANNEL_VALUE, TIMER_VALUE, RECIPIENT, ADDRESS_BINDING, NO_VALUE,
+       AUTHENTICATION, LOG_RECORD, and SECURE_CONNECT
 
 config BACAPP_NULL
     bool "BACnet data types supported for WriteProperty: NULL"
@@ -318,6 +319,12 @@ config BACAPP_FDT_ENTRY
     help
        BACnet data types supported for WriteProperty: FDT_ENTRY
 
+config BACAPP_VMAC_ENTRY
+    bool "BACnet data types supported for WriteProperty: VMAC_ENTRY"
+    default false
+    help
+       BACnet data types supported for WriteProperty: VMAC_ENTRY
+
 config BACAPP_ACTION_COMMAND
     bool "BACnet data types supported for WriteProperty: BACAPP_ACTION_COMMAND"
     default false
@@ -353,6 +360,30 @@ config BACAPP_TIMER_VALUE
     default false
     help
        BACnet data types supported for WriteProperty: BACAPP_TIMER_VALUE
+
+config BACAPP_RECIPIENT
+    bool "BACnet data types supported for WriteProperty: BACAPP_RECIPIENT"
+    default false
+    help
+       BACnet data types supported for WriteProperty: BACAPP_RECIPIENT
+
+config BACAPP_ADDRESS_BINDING
+    bool "BACnet data types supported for WriteProperty: BACAPP_ADDRESS_BINDING"
+    default false
+    help
+       BACnet data types supported for WriteProperty: BACAPP_ADDRESS_BINDING
+
+config BACAPP_NO_VALUE
+    bool "BACnet data types supported for WriteProperty: BACAPP_NO_VALUE"
+    default false
+    help
+       BACnet data types supported for WriteProperty: BACAPP_NO_VALUE
+
+config BACAPP_AUTHENTICATION
+    bool "BACnet data types supported for WriteProperty: BACAPP_AUTHENTICATION"
+    default false
+    help
+       BACnet data types supported for WriteProperty: BACAPP_AUTHENTICATION
 
 config BACAPP_LOG_RECORD
     bool "BACnet data types supported for WriteProperty: BACAPP_LOG_RECORD"
@@ -675,6 +706,79 @@ config BACNET_MAX_ADDRESS_CACHE
     help
         Number of address entries for I-Am bindings
 
+config BACNET_CREATE_OBJECT_LIST_MAX
+    int "Maximum number of objects in a Device Object_List when creating objects"
+    range 0 65535
+    default 128
+    help
+        Maximum total number of objects allowed in the Device Object_List
+        when dynamically creating objects via CreateObject (0 disables).
+
+config BACNET_CREATE_OBJECT_TYPE_MAX
+    int "Maximum number of objects of a single type when creating objects"
+    range 0 65535
+    default 32
+    help
+        Maximum number of objects of a single object type allowed when
+        dynamically creating objects via CreateObject (0 disables).
+
+config BACNET_WRITE_PROPERTY_NESTING_MAX
+    int "Maximum nesting depth of Device_Write_Property()"
+    range 1 255
+    default 5
+    help
+        Maximum nesting depth of Device_Write_Property() when objects write to
+        other objects, such as a Channel or Timer writing to its members.
+
+config BACNET_FILE_PATH_RESTRICTED
+    bool "Restrict BACnet file paths to allowed directories"
+    default y
+    help
+        Restrict BACnet file paths validated by filename utilities to
+        explicitly configured allowed directory prefixes.
+
+config BACNET_FILE_ALLOWED_DIRS_MAX
+    int "Maximum number of allowed file directory prefixes"
+    range 1 255
+    default 8
+    depends on BACNET_FILE_PATH_RESTRICTED
+    help
+        Maximum number of allowed directory prefixes stored for BACnet
+        file path validation.
+
+config BACNET_FILE_ALLOWED_DIR_LEN_MAX
+    int "Maximum length of a normalized allowed file directory prefix"
+    range 16 4096
+    default 256
+    depends on BACNET_FILE_PATH_RESTRICTED
+    help
+        Maximum length in bytes (including NUL terminator) of a normalized
+        allowed directory prefix for BACnet file path validation.
+
+config BACNET_FILE_RAMFS_MAX_PAD_RECORDS
+    int "Maximum empty records padded in one RAMFS file write"
+    range 0 65535
+    default 1024
+    help
+        Maximum number of empty records added by one record write past the
+        end of a RAMFS file (0 disables padding).
+
+config BACNET_FILE_RAMFS_MAX_PAD_BYTES
+    int "Maximum zero bytes padded in one RAMFS file write"
+    range 0 1048576
+    default 1024
+    help
+        Maximum number of zero bytes added by one stream write past the end
+        of a RAMFS file (0 disables padding).
+
+config BACNET_STATE_NAME_LIST_MAX
+    int "Maximum number of elements in a resizable state name list"
+    range 1 65535
+    default 255
+    help
+        Maximum number of elements in a resizable state name list, which
+        bounds the Number_Of_States of multistate objects.
+
 config BACNET_MAX_CHARACTER_STRING_BYTES
     int "Maximum number of bytes in a BACnet character string"
     default 64
@@ -808,6 +912,15 @@ config BACNET_BASIC_OBJECT_COMMAND
     help
         Use the BACnet basic command object
 
+config BACNET_COMMAND_ACTION_LIST_MAX
+    int "Maximum number of entries in a Command Action array"
+    range 1 65535
+    default 1024
+    depends on BACNET_BASIC_OBJECT_COMMAND
+    help
+        Maximum outer Action array size for BACnet Command objects to guard
+        against remote resize abuse.
+
 config BACNET_BASIC_OBJECT_COLOR
     bool "Use the BACnet basic color object"
     default false
@@ -849,6 +962,15 @@ config BACNET_BASIC_OBJECT_LOAD_CONTROL
     default false
     help
         Use the BACnet basic load control object
+
+config LOAD_CONTROL_SHED_LEVELS_MAX
+    int "Maximum number of Shed_Levels in a Load Control object"
+    range 1 65535
+    default 255
+    depends on BACNET_BASIC_OBJECT_LOAD_CONTROL
+    help
+        Maximum number of elements in the Shed_Levels and
+        Shed_Level_Descriptions arrays when resized by WriteProperty.
 
 config BACNET_BASIC_OBJECT_LOOP
     bool "Use the BACnet basic loop object"
@@ -922,11 +1044,46 @@ config BACNET_BASIC_OBJECT_SCHEDULE
     help
         Use the BACnet basic schedule object
 
+config BACNET_SCHEDULE_OBJ_PROP_REF_SIZE
+    int "Maximum List_Of_Object_Property_References entries per Schedule"
+    range 1 65535
+    default 4
+    depends on BACNET_BASIC_OBJECT_SCHEDULE
+    help
+        Maximum number of List_Of_Object_Property_References entries per
+        Schedule object.
+
+config BACNET_EXCEPTION_SCHEDULE_SIZE
+    int "Maximum Exception_Schedule entries per Schedule"
+    range 1 65535
+    default 8
+    depends on BACNET_BASIC_OBJECT_SCHEDULE
+    help
+        Maximum number of Exception_Schedule entries per Schedule object.
+
+config BACNET_SCHEDULE_DAILY_TIME_VALUES_MAX
+    int "Maximum Time-Values per Weekly_Schedule day"
+    range 1 65535
+    default BACNET_DAILY_SCHEDULE_TIME_VALUES_SIZE
+    depends on BACNET_BASIC_OBJECT_SCHEDULE
+    help
+        Maximum number of Time-Values per Weekly_Schedule day in a
+        Schedule object.
+
 config BACNET_BASIC_OBJECT_STRUCTURED_VIEW
     bool "Use the BACnet basic structured view object"
     default false
     help
         Use the BACnet basic structured view object
+
+config BACNET_STRUCTURED_VIEW_SUBORDINATE_LIST_MAX
+    int "Maximum Subordinate_List entries per Structured View"
+    range 1 65535
+    default 1024
+    depends on BACNET_BASIC_OBJECT_STRUCTURED_VIEW
+    help
+        Maximum number of Subordinate_List entries for BACnet Structured
+        View objects to guard against remote resize abuse.
 
 config BACNET_BASIC_OBJECT_TIME_VALUE
     bool "Use the BACnet basic time value object"
@@ -945,6 +1102,22 @@ config BACNET_BASIC_OBJECT_TRENDLOG
     default false
     help
         Use the BACnet basic trendlog object
+
+config MAX_TREND_LOGS
+    int "Maximum number of Trend Log objects"
+    range 1 65535
+    default 8
+    depends on BACNET_BASIC_OBJECT_TRENDLOG
+    help
+        Maximum number of BACnet Trend Log object instances.
+
+config TL_MAX_ENTRIES
+    int "Maximum number of log records per Trend Log object"
+    range 1 65535
+    default 1000
+    depends on BACNET_BASIC_OBJECT_TRENDLOG
+    help
+        Maximum number of buffered log entries per BACnet Trend Log object.
 
 config BACNET_BASIC_OBJECT_AUDIT_LOG
     bool "Use the BACnet basic audit log object"

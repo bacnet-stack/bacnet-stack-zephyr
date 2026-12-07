@@ -31,3 +31,57 @@ config DLMSTP_MAX_INFO_FRAMES
     help
       Controls the outgoing MS/TP queue and the reported
       Max-Info-Frames limit, not receive buffering.
+
+config MAX_BBMD6_ENTRIES
+    int "Maximum number of IPv6 Broadcast Distribution Table entries"
+    range 1 65535
+    default 128
+    depends on BACDL_BIP6
+    help
+      Maximum number of Broadcast Distribution Table (BDT) entries for
+      BACnet/IPv6 BBMD.
+
+config MAX_FD6_ENTRIES
+    int "Maximum number of IPv6 Foreign Device Table entries"
+    range 1 65535
+    default 128
+    depends on BACDL_BIP6
+    help
+      Maximum number of Foreign Device Table (FDT) entries for
+      BACnet/IPv6 BBMD.
+
+config BVLC6_PENDING_PDU_MAX
+    int "Maximum number of pending IPv6 PDUs waiting for VMAC resolution"
+    range 0 255
+    default 4
+    depends on BACDL_BIP6
+    help
+      Maximum number of pending BACnet/IPv6 PDUs queued while waiting for
+      VMAC address resolution (0 disables pending PDU queueing).
+
+config BVLC6_PENDING_PDU_TTL_SECONDS
+    int "Time-to-live in seconds for pending IPv6 PDUs"
+    range 1 65535
+    default 5
+    depends on BACDL_BIP6
+    help
+      Time-to-live in seconds for queued BACnet/IPv6 PDUs waiting for
+      VMAC address resolution.
+
+config VMAC_TABLE_SIZE_MAX
+    int "Maximum number of BACnet/IPv6 VMAC table entries"
+    range 0 65535
+    default 512
+    depends on BACDL_BIP6
+    help
+      Maximum number of Virtual MAC (VMAC) table entries for BACnet/IPv6
+      (0 disables VMAC table entries).
+
+config VMAC_TTL_SECONDS
+    int "Time-to-live in seconds for BACnet/IPv6 VMAC entries"
+    range 0 65535
+    default 3600
+    depends on BACDL_BIP6
+    help
+      Default time-to-live in seconds for BACnet/IPv6 VMAC table entries
+      (0 disables entry ageing).
