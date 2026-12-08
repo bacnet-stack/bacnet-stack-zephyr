@@ -4,6 +4,25 @@
 
 #include <bacnet_settings/bacnet_storage.h>
 
+#if defined(CONFIG_BACNET_SETTINGS_BASE_NAME)
+#define EXPECTED_STORAGE_BASE_NAME CONFIG_BACNET_SETTINGS_BASE_NAME
+#elif defined(CONFIG_BACNET_STORAGE_BASE_NAME)
+#define EXPECTED_STORAGE_BASE_NAME CONFIG_BACNET_STORAGE_BASE_NAME
+#else
+#define EXPECTED_STORAGE_BASE_NAME ".bacnet"
+#endif
+
+extern struct settings_handler bacnet_storage_handler;
+
+static void ensure_storage_init(void)
+{
+    int rc = bacnet_storage_init();
+
+    zassert_true(
+        (rc == 0) || (rc == -EEXIST), "bacnet_storage_init failed (err %d)",
+        rc);
+}
+
 static struct {
     bool called;
     BACNET_STORAGE_KEY key;
@@ -122,6 +141,44 @@ ZTEST(bacnet_storage, test_handler_set_invokes_restore_callback)
     zassert_mem_equal(restore_state.data, sample, sizeof(sample), NULL);
 }
 
+ZTEST(bacnet_storage, test_handler_name_matches_base_name)
+{
+    zassert_not_null(bacnet_storage_handler.name, NULL);
+    zassert_true(
+        strcmp(bacnet_storage_handler.name, EXPECTED_STORAGE_BASE_NAME) == 0,
+        "expected handler name '%s', got '%s'", EXPECTED_STORAGE_BASE_NAME,
+        bacnet_storage_handler.name);
+}
+
+ZTEST(bacnet_storage, test_set_and_load_roundtrip)
+{
+    BACNET_STORAGE_KEY key;
+    const uint8_t sample[] = { 0x11, 0x22, 0x33, 0x44 };
+    int rc;
+
+    ensure_storage_init();
+    zassert_equal(bacnet_storage_clear(), 0, NULL);
+
+    bacnet_storage_key_init(&key, 8, 1234, 75, BACNET_STORAGE_ARRAY_INDEX_NONE);
+    rc = bacnet_storage_set(&key, sample, sizeof(sample));
+    zassert_equal(rc, 0, NULL);
+
+    memset(&restore_state, 0, sizeof(restore_state));
+    zassert_equal(bacnet_storage_load_callback_set(restore_cb, NULL), 0, NULL);
+
+    rc = bacnet_storage_load();
+    zassert_equal(rc, 0, NULL);
+    zassert_true(restore_state.called, NULL);
+    zassert_equal(restore_state.key.object_type, key.object_type, NULL);
+    zassert_equal(restore_state.key.object_instance, key.object_instance, NULL);
+    zassert_equal(restore_state.key.property_id, key.property_id, NULL);
+    zassert_equal(restore_state.key.array_index, key.array_index, NULL);
+    zassert_equal(restore_state.len, sizeof(sample), NULL);
+    zassert_mem_equal(restore_state.data, sample, sizeof(sample), NULL);
+
+    zassert_equal(bacnet_storage_clear(), 0, NULL);
+}
+
 ZTEST(bacnet_storage, test_clear_removes_namespace_entries)
 {
     BACNET_STORAGE_KEY key;
@@ -129,7 +186,7 @@ ZTEST(bacnet_storage, test_clear_removes_namespace_entries)
     const char *persisted = "persisted";
     int rc;
 
-    zassert_equal(bacnet_storage_init(), 0, NULL);
+    ensure_storage_init();
     bacnet_storage_key_init(&key, 1, 2, 3, BACNET_STORAGE_ARRAY_INDEX_NONE);
     zassert_equal(
         bacnet_storage_set(&key, persisted, strlen(persisted) + 1), 0, NULL);

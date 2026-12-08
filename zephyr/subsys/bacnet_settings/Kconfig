@@ -16,9 +16,9 @@ if BACNETSTACK_BACNET_SETTINGS
 
     config BACNET_SETTINGS_BASE_NAME
         string "BACnet object path base name for every setting"
-        default ".bacnet"
+        default BACNET_STORAGE_BASE_NAME
         help
-            BACnet object path base name for every setting"
+            BACnet object path base name for every setting
 
     config BACNET_SETTINGS_SHELL
         bool "BACnet settings subsystem shell"

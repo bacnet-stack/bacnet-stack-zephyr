@@ -190,7 +190,7 @@ bool bacnet_storage_strtof(const char *search_name, float *float_value)
 
 /* dynamic main tree handler */
 struct settings_handler bacnet_storage_handler = {
-    .name = "bacnet",
+    .name = BACNET_STORAGE_BASE_NAME,
     /* This gets called when asking for a settings element value
        by its name using settings_runtime_get() from the runtime backend.*/
     .h_get = NULL,
