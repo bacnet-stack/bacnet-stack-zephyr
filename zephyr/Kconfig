@@ -799,11 +799,11 @@ config BACNET_REINIT_REBOOT_DELAY
         the BACnet ReinitializeDevice service
 
 config BACNET_STORAGE_BASE_NAME
-    string "Deprecated alias for BACnet settings base name"
+    string "BACnet storage subtree base name"
     default ".bacnet"
     help
-        Deprecated compatibility alias for the BACnet settings subtree base name.
-        Use BACNET_SETTINGS_BASE_NAME to configure the active settings root.
+        Base name for the BACnet storage subtree in Zephyr settings.
+        Used as the default value for BACNET_SETTINGS_BASE_NAME.
 
 config BACNET_ADDRESS_CACHE_FILE
     bool "BACnet Address Cache file functionality"
