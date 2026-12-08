@@ -5,6 +5,16 @@ tests:
       - native_sim
     platform_allow:
       - native_sim
+  bacnet.subsys.bacnet_settings.custom_prefix:
+    tags: bacnet
+    integration_platforms:
+      - native_sim
+    platform_allow:
+      - native_sim
+    extra_configs:
+      - CONFIG_BACNETSTACK=y
+      - CONFIG_BACDL_NONE=y
+      - CONFIG_BACNET_STORAGE_BASE_NAME="custom_bacnet"
   bacnet.subsys.bacnet_settings.xip_overlap:
     tags: bacnet
     integration_platforms:
