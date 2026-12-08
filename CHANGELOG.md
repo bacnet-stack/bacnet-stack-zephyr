@@ -19,6 +19,16 @@ The git repository is hosted at the following site:
   and placed them into BACnet Protocol Stack library.
 
 ### Fixed
+* Fixed `bacnet_storage_handler.name` to use `BACNET_STORAGE_BASE_NAME`
+  instead of `"bacnet"` so `settings_load_subtree()` matches stored keys.
+  Set the Kconfig default of `BACNET_SETTINGS_BASE_NAME` to
+  `BACNET_STORAGE_BASE_NAME` and added unit tests for the handler name and
+  storage roundtrip. (#97)
+* Fixed Zephyr unit test `CMakeLists.txt` files to match upstream
+  `bacnet-stack` test changes. Added `property_test.c` and its include path to
+  the `calendar`, `color_object`, `color_temperature`, and `lsp` tests. Added
+  missing compile definitions to the `av`, `awf`, `bacdevobjpropref`, `lo`,
+  and `netport` tests. (#92)
 * Fixed BACnet/IP datalink startup to use an existing IPv4 address, or wait
   for the address-added event on the selected interface (subscribing before
   starting DHCP so the event is not missed). Fixed the b-asc sample to build
@@ -49,6 +59,11 @@ The git repository is hosted at the following site:
   to avoid stack overflow.
 
 ### Changed
+* Changed default Kconfig limits in `zephyr/Kconfig` to reduce RAM usage:
+  `BACNET_FILE_ALLOWED_DIRS_MAX` to 2, `BACNET_FILE_ALLOWED_DIR_LEN_MAX` to
+  64, `MAX_TREND_LOGS` to 1, and `TL_MAX_ENTRIES` to 32. Reduced IPv6 defaults
+  in `zephyr/subsys/bacnet_datalink/Kconfig`: `MAX_BBMD6_ENTRIES` to 5,
+  `MAX_FD6_ENTRIES` to 5, and `BVLC6_PENDING_PDU_MAX` to 1.
 * Change the settings restore to load only BACnet settings by using
   bacnet_storage_handler.name feature.
 * Changed the number of sample board builds for twister to reduce minutes.
@@ -61,6 +76,26 @@ The git repository is hosted at the following site:
 * Changed gitignore to ignore the build folder.
 
 ### Added
+* Added Kconfig options and CMake compile definitions for BACnet stack limits
+  and `BACAPP_*` datatype flags. Included limits for object creation,
+  write-property nesting, file paths, RAMFS padding, state name lists,
+  IPv6 BBMD and VMAC tables, and basic object arrays. Fixed the
+  `CONFIG_BACAPP_LOG_RECORD` macro mapping in `zephyr/CMakeLists.txt`. (#96)
+* Added the `bacnet light blink set`, `blink get`, `blink enable`,
+  `egress set`, and `egress get` shell commands with an optional blink count
+  that defaults to 65535. Changed `blink warn`, `warn_off`, and
+  `warn_relinquish` to take only `<instance> [priority]` and use the stored
+  blink and egress values. Replaced `strtoul()` and `strtod()` in the lighting
+  output shell with `shell_strtoul()`-based range-checked argument parsers.
+  (#94, #95)
+* Added the `BZLL_RECEIVE_PACKET_COUNT` and `DLMSTP_MAX_INFO_FRAMES` Kconfig
+  options and their compile definitions in `zephyr/CMakeLists.txt`. Removed
+  the `BACNET_DATALINK_SETTINGS` menuconfig wrapper and unused `cobs.c` test
+  source entry. (#93)
+* Added the `bacnet_lock()` and `bacnet_unlock()` recursive mutex functions
+  and shell lock wrapper macros in `bacnet_shell.h`. Updated all BACnet shell
+  handlers and profile samples to hold the lock around stack access. Added a
+  `native_sim` concurrency test. (#91)
 * Added bacnet_storage_erase() regression tests for recovery from corrupt
   storage, preservation of flash outside the settings partition, flash error
   propagation, and the refusal to erase the XIP firmware image, using the
