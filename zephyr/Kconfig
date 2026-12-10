@@ -667,6 +667,13 @@ config BACDL_BIP_ADDRESS_INDEX
     help
         Select IPv4 address
 
+config BACDL_BIP_TEST_HOOKS
+    bool "BACnet/IP datalink test hooks"
+    depends on BACDL_BIP
+    help
+        Build bip_test_reset() to reset the BACnet/IP datalink state.
+        Intended for unit tests only.
+
 config BACDL_BIP6_ADDRESS_INDEX
     int "Unicast address index"
     depends on BACDL_BIP6
