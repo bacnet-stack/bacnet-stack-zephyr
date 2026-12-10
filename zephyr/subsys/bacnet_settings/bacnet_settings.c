@@ -79,8 +79,7 @@ void bacnet_settings_basic_store(
     bacnet_storage_key_init(
         &key, object_type, object_instance, object_property, array_index);
     /* store the data */
-    if (bacnet_storage_set(&key, application_data, application_data_len) ==
-        0) {
+    if (bacnet_storage_set(&key, application_data, application_data_len) == 0) {
         bacnet_settings_channel_legacy_remove(
             object_type, object_instance, object_property, array_index);
     }
