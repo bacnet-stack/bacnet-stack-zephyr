@@ -24,6 +24,39 @@
 static bacnet_settings_restore_callback Restore_Callback;
 
 /**
+ * @brief Remove legacy priority-suffixed Channel Present_Value records
+ * @param object_type - BACnet object type
+ * @param object_instance - BACnet object instance
+ * @param object_property - BACnet object property
+ * @param array_index - BACnet array index of the record that was just saved
+ * @note Earlier versions stored Channel Present_Value with the write priority
+ *  as a key suffix. A retained legacy record can be loaded after the
+ *  canonical record and overwrite it on restore, so remove them when the
+ *  canonical record is saved.
+ */
+static void bacnet_settings_channel_legacy_remove(
+    uint16_t object_type,
+    uint32_t object_instance,
+    uint32_t object_property,
+    uint32_t array_index)
+{
+    BACNET_STORAGE_KEY key = { 0 };
+    unsigned priority;
+
+    if ((object_type != OBJECT_CHANNEL) ||
+        (object_property != PROP_PRESENT_VALUE) ||
+        (array_index != BACNET_STORAGE_ARRAY_INDEX_NONE)) {
+        return;
+    }
+    for (priority = BACNET_MIN_PRIORITY; priority <= BACNET_MAX_PRIORITY;
+         priority++) {
+        bacnet_storage_key_init(
+            &key, object_type, object_instance, object_property, priority);
+        (void)bacnet_storage_delete(&key);
+    }
+}
+
+/**
  * @brief Store the BACnet data after a WriteProperty for object property
  * @param object_type - BACnet object type
  * @param object_instance - BACnet object instance
@@ -46,7 +79,11 @@ void bacnet_settings_basic_store(
     bacnet_storage_key_init(
         &key, object_type, object_instance, object_property, array_index);
     /* store the data */
-    (void)bacnet_storage_set(&key, application_data, application_data_len);
+    if (bacnet_storage_set(&key, application_data, application_data_len) ==
+        0) {
+        bacnet_settings_channel_legacy_remove(
+            object_type, object_instance, object_property, array_index);
+    }
 }
 
 /**
@@ -85,6 +122,9 @@ bool bacnet_settings_write_property_store(BACNET_WRITE_PROPERTY_DATA *wp_data)
     if (rv < 0) {
         return false;
     }
+    bacnet_settings_channel_legacy_remove(
+        wp_data->object_type, wp_data->object_instance,
+        wp_data->object_property, array_index);
 
     return true;
 }

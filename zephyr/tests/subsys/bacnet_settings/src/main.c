@@ -343,6 +343,54 @@ ZTEST(bacnet_storage, test_channel_write_property_store_omits_priority)
 
     zassert_equal(bacnet_storage_clear(), 0, NULL);
 }
+ZTEST(bacnet_storage, test_channel_write_property_store_removes_legacy_priority)
+{
+    const uint32_t instance = 3;
+    BACNET_WRITE_PROPERTY_DATA wp_data = { 0 };
+    BACNET_STORAGE_KEY key;
+    BACNET_CHANNEL_VALUE *pv;
+    uint8_t legacy[16] = { 0 };
+    uint8_t stored[16] = { 0 };
+    int legacy_len;
+    int rc;
+
+    ensure_storage_init();
+    zassert_equal(bacnet_storage_clear(), 0, NULL);
+
+    Device_Init(NULL);
+    zassert_equal(Channel_Create(instance), instance, NULL);
+
+    /* pre-existing record from an earlier version: priority-suffixed */
+    legacy_len = encode_application_real(legacy, 45.0f);
+    zassert_true(legacy_len > 0, NULL);
+    bacnet_storage_key_init(
+        &key, OBJECT_CHANNEL, instance, PROP_PRESENT_VALUE, 8);
+    zassert_equal(bacnet_storage_set(&key, legacy, legacy_len), 0, NULL);
+
+    wp_data.object_type = OBJECT_CHANNEL;
+    wp_data.object_instance = instance;
+    wp_data.object_property = PROP_PRESENT_VALUE;
+    wp_data.array_index = BACNET_ARRAY_ALL;
+    wp_data.priority = BACNET_MAX_PRIORITY;
+    wp_data.application_data_len =
+        encode_application_real(wp_data.application_data, 75.0f);
+    zassert_true(wp_data.application_data_len > 0, NULL);
+    zassert_true(bacnet_settings_write_property_store(&wp_data), NULL);
+
+    /* legacy record is removed */
+    rc = bacnet_storage_get(&key, stored, sizeof(stored));
+    zassert_equal(rc, -ENOENT, NULL);
+
+    /* restore yields the newly saved value */
+    zassert_true(
+        bacnet_settings_write_property_restore(device_restore_cb, NULL), NULL);
+    pv = Channel_Present_Value(instance);
+    zassert_not_null(pv, NULL);
+    zassert_equal(pv->tag, BACNET_APPLICATION_TAG_REAL, NULL);
+    zassert_within(pv->type.Real, 75.0f, 0.0001f, NULL);
+
+    zassert_equal(bacnet_storage_clear(), 0, NULL);
+}
 #endif
 
 ZTEST_SUITE(bacnet_storage, NULL, NULL, NULL, NULL, NULL);
