@@ -24,6 +24,39 @@
 static bacnet_settings_restore_callback Restore_Callback;
 
 /**
+ * @brief Remove legacy priority-suffixed Channel Present_Value records
+ * @param object_type - BACnet object type
+ * @param object_instance - BACnet object instance
+ * @param object_property - BACnet object property
+ * @param array_index - BACnet array index of the record that was just saved
+ * @note Earlier versions stored Channel Present_Value with the write priority
+ *  as a key suffix. A retained legacy record can be loaded after the
+ *  canonical record and overwrite it on restore, so remove them when the
+ *  canonical record is saved.
+ */
+static void bacnet_settings_channel_legacy_remove(
+    uint16_t object_type,
+    uint32_t object_instance,
+    uint32_t object_property,
+    uint32_t array_index)
+{
+    BACNET_STORAGE_KEY key = { 0 };
+    unsigned priority;
+
+    if ((object_type != OBJECT_CHANNEL) ||
+        (object_property != PROP_PRESENT_VALUE) ||
+        (array_index != BACNET_STORAGE_ARRAY_INDEX_NONE)) {
+        return;
+    }
+    for (priority = BACNET_MIN_PRIORITY; priority <= BACNET_MAX_PRIORITY;
+         priority++) {
+        bacnet_storage_key_init(
+            &key, object_type, object_instance, object_property, priority);
+        (void)bacnet_storage_delete(&key);
+    }
+}
+
+/**
  * @brief Store the BACnet data after a WriteProperty for object property
  * @param object_type - BACnet object type
  * @param object_instance - BACnet object instance
@@ -46,7 +79,10 @@ void bacnet_settings_basic_store(
     bacnet_storage_key_init(
         &key, object_type, object_instance, object_property, array_index);
     /* store the data */
-    (void)bacnet_storage_set(&key, application_data, application_data_len);
+    if (bacnet_storage_set(&key, application_data, application_data_len) == 0) {
+        bacnet_settings_channel_legacy_remove(
+            object_type, object_instance, object_property, array_index);
+    }
 }
 
 /**
@@ -58,20 +94,19 @@ void bacnet_settings_basic_store(
 bool bacnet_settings_write_property_store(BACNET_WRITE_PROPERTY_DATA *wp_data)
 {
     BACNET_STORAGE_KEY key = { 0 };
-    BACNET_ARRAY_INDEX array_index;
+    BACNET_ARRAY_INDEX array_index = BACNET_ARRAY_ALL;
     int rv;
 
     if (property_list_bacnet_array_member(
             wp_data->object_type, wp_data->object_property)) {
         array_index = wp_data->array_index;
     } else if (wp_data->object_property == PROP_PRESENT_VALUE) {
-        /* indirect Priority_Array write */
-        if (property_list_commandable_member(
+        /* indirect Priority_Array write; Channel has no Priority_Array */
+        if ((wp_data->object_type != OBJECT_CHANNEL) &&
+            property_list_commandable_member(
                 wp_data->object_type, wp_data->object_property)) {
             /* store the priority as an array index to be used on restore */
             array_index = wp_data->priority;
-        } else {
-            array_index = BACNET_ARRAY_ALL;
         }
     } else {
         array_index = wp_data->array_index;
@@ -86,6 +121,9 @@ bool bacnet_settings_write_property_store(BACNET_WRITE_PROPERTY_DATA *wp_data)
     if (rv < 0) {
         return false;
     }
+    bacnet_settings_channel_legacy_remove(
+        wp_data->object_type, wp_data->object_instance,
+        wp_data->object_property, array_index);
 
     return true;
 }
@@ -125,7 +163,12 @@ static int bacnet_settings_restore(
         wp_data.object_property = property_id;
         if (property_list_commandable_member(object_type, property_id)) {
             /* commandable: the priority is stored as an array index */
-            wp_data.priority = array_index;
+            if ((array_index >= BACNET_MIN_PRIORITY) &&
+                (array_index <= BACNET_MAX_PRIORITY)) {
+                wp_data.priority = (uint8_t)array_index;
+            } else {
+                wp_data.priority = BACNET_MAX_PRIORITY;
+            }
             wp_data.array_index = BACNET_ARRAY_ALL;
         } else {
             wp_data.priority = BACNET_MAX_PRIORITY;

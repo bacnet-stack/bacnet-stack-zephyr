@@ -15,6 +15,19 @@ tests:
       - CONFIG_BACNETSTACK=y
       - CONFIG_BACDL_NONE=y
       - CONFIG_BACNET_STORAGE_BASE_NAME="custom_bacnet"
+  bacnet.subsys.bacnet_settings.channel_restore:
+    tags: bacnet
+    integration_platforms:
+      - native_sim
+    platform_allow:
+      - native_sim
+    extra_configs:
+      - CONFIG_LOG=y
+      - CONFIG_BACNETSTACK=y
+      - CONFIG_BACDL_NONE=y
+      - CONFIG_BACNET_BASIC_SERVER=y
+      - CONFIG_BACNET_BASIC_OBJECT_CHANNEL=y
+      - CONFIG_BACAPP_ALL=y
   bacnet.subsys.bacnet_settings.xip_overlap:
     tags: bacnet
     integration_platforms:
