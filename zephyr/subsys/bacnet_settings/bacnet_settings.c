@@ -58,20 +58,19 @@ void bacnet_settings_basic_store(
 bool bacnet_settings_write_property_store(BACNET_WRITE_PROPERTY_DATA *wp_data)
 {
     BACNET_STORAGE_KEY key = { 0 };
-    BACNET_ARRAY_INDEX array_index;
+    BACNET_ARRAY_INDEX array_index = BACNET_ARRAY_ALL;
     int rv;
 
     if (property_list_bacnet_array_member(
             wp_data->object_type, wp_data->object_property)) {
         array_index = wp_data->array_index;
     } else if (wp_data->object_property == PROP_PRESENT_VALUE) {
-        /* indirect Priority_Array write */
-        if (property_list_commandable_member(
+        /* indirect Priority_Array write; Channel has no Priority_Array */
+        if ((wp_data->object_type != OBJECT_CHANNEL) &&
+            property_list_commandable_member(
                 wp_data->object_type, wp_data->object_property)) {
             /* store the priority as an array index to be used on restore */
             array_index = wp_data->priority;
-        } else {
-            array_index = BACNET_ARRAY_ALL;
         }
     } else {
         array_index = wp_data->array_index;
@@ -125,7 +124,12 @@ static int bacnet_settings_restore(
         wp_data.object_property = property_id;
         if (property_list_commandable_member(object_type, property_id)) {
             /* commandable: the priority is stored as an array index */
-            wp_data.priority = array_index;
+            if ((array_index >= BACNET_MIN_PRIORITY) &&
+                (array_index <= BACNET_MAX_PRIORITY)) {
+                wp_data.priority = (uint8_t)array_index;
+            } else {
+                wp_data.priority = BACNET_MAX_PRIORITY;
+            }
             wp_data.array_index = BACNET_ARRAY_ALL;
         } else {
             wp_data.priority = BACNET_MAX_PRIORITY;

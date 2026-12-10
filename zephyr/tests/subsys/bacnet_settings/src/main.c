@@ -4,6 +4,13 @@
 
 #include <bacnet_settings/bacnet_storage.h>
 
+#if defined(CONFIG_BACNET_BASIC_OBJECT_CHANNEL)
+#include <bacnet_settings/bacnet_settings.h>
+#include "bacnet/bacdcode.h"
+#include "bacnet/basic/object/channel.h"
+#include "bacnet/basic/object/device.h"
+#endif
+
 #if defined(CONFIG_BACNET_SETTINGS_BASE_NAME)
 #define EXPECTED_STORAGE_BASE_NAME CONFIG_BACNET_SETTINGS_BASE_NAME
 #elif defined(CONFIG_BACNET_STORAGE_BASE_NAME)
@@ -197,5 +204,145 @@ ZTEST(bacnet_storage, test_clear_removes_namespace_entries)
     rc = bacnet_storage_get(&key, value, sizeof(value));
     zassert_equal(rc, -ENOENT, NULL);
 }
+
+#if defined(CONFIG_BACNET_BASIC_OBJECT_CHANNEL)
+struct test_read_buf {
+    const uint8_t *data;
+    size_t len;
+};
+
+static int bounded_read_cb(void *cb_arg, void *data, size_t len)
+{
+    const struct test_read_buf *buf = cb_arg;
+    size_t copy_len = MIN(len, buf->len);
+
+    memcpy(data, buf->data, copy_len);
+    return (int)copy_len;
+}
+
+static struct {
+    uint8_t priority;
+    BACNET_ARRAY_INDEX array_index;
+} last_restore_wp;
+
+static bool
+device_restore_cb(BACNET_WRITE_PROPERTY_DATA *wp_data, void *context)
+{
+    ARG_UNUSED(context);
+
+    last_restore_wp.priority = wp_data->priority;
+    last_restore_wp.array_index = wp_data->array_index;
+    return Device_Write_Property(wp_data);
+}
+
+ZTEST(bacnet_storage, test_channel_present_value_restore_without_priority)
+{
+    const uint32_t instance = 3;
+    uint8_t apdu[16] = { 0 };
+    struct test_read_buf buf;
+    BACNET_CHANNEL_VALUE *pv;
+    int apdu_len;
+    int rc;
+
+    ensure_storage_init();
+    zassert_equal(bacnet_storage_clear(), 0, NULL);
+
+    Device_Init(NULL);
+    zassert_equal(Channel_Create(instance), instance, NULL);
+
+    /* register bacnet_settings restore handler */
+    zassert_true(
+        bacnet_settings_write_property_restore(device_restore_cb, NULL), NULL);
+
+    /* restore .bacnet/53/3/85 holding REAL 90.0 with no priority */
+    apdu_len = encode_application_real(apdu, 90.0f);
+    zassert_true(apdu_len > 0, NULL);
+    buf.data = apdu;
+    buf.len = (size_t)apdu_len;
+
+    memset(&last_restore_wp, 0, sizeof(last_restore_wp));
+    rc = bacnet_storage_handler_set(
+        EXPECTED_STORAGE_BASE_NAME "/53/3/85", buf.len, bounded_read_cb, &buf);
+    zassert_equal(rc, 0, "restore returned %d", rc);
+    zassert_equal(last_restore_wp.priority, BACNET_MAX_PRIORITY, NULL);
+    zassert_equal(last_restore_wp.array_index, BACNET_ARRAY_ALL, NULL);
+
+    pv = Channel_Present_Value(instance);
+    zassert_not_null(pv, NULL);
+    zassert_equal(pv->tag, BACNET_APPLICATION_TAG_REAL, NULL);
+    zassert_within(pv->type.Real, 90.0f, 0.0001f, NULL);
+
+    /* restore .bacnet/53/3/85/8 holding REAL 45.0 with explicit priority */
+    apdu_len = encode_application_real(apdu, 45.0f);
+    zassert_true(apdu_len > 0, NULL);
+    buf.len = (size_t)apdu_len;
+
+    memset(&last_restore_wp, 0, sizeof(last_restore_wp));
+    rc = bacnet_storage_handler_set(
+        EXPECTED_STORAGE_BASE_NAME "/53/3/85/8", buf.len, bounded_read_cb,
+        &buf);
+    zassert_equal(rc, 0, "restore with priority returned %d", rc);
+    zassert_equal(last_restore_wp.priority, 8, NULL);
+    zassert_equal(last_restore_wp.array_index, BACNET_ARRAY_ALL, NULL);
+
+    pv = Channel_Present_Value(instance);
+    zassert_not_null(pv, NULL);
+    zassert_equal(pv->tag, BACNET_APPLICATION_TAG_REAL, NULL);
+    zassert_within(pv->type.Real, 45.0f, 0.0001f, NULL);
+
+    zassert_equal(bacnet_storage_clear(), 0, NULL);
+}
+
+ZTEST(bacnet_storage, test_channel_write_property_store_omits_priority)
+{
+    const uint32_t instance = 3;
+    BACNET_WRITE_PROPERTY_DATA wp_data = { 0 };
+    BACNET_STORAGE_KEY key;
+    BACNET_CHANNEL_VALUE *pv;
+    uint8_t stored[16] = { 0 };
+    int rc;
+
+    ensure_storage_init();
+    zassert_equal(bacnet_storage_clear(), 0, NULL);
+
+    Device_Init(NULL);
+    zassert_equal(Channel_Create(instance), instance, NULL);
+
+    wp_data.object_type = OBJECT_CHANNEL;
+    wp_data.object_instance = instance;
+    wp_data.object_property = PROP_PRESENT_VALUE;
+    wp_data.array_index = BACNET_ARRAY_ALL;
+    wp_data.priority = 8;
+    wp_data.application_data_len =
+        encode_application_real(wp_data.application_data, 75.0f);
+    zassert_true(wp_data.application_data_len > 0, NULL);
+
+    zassert_true(bacnet_settings_write_property_store(&wp_data), NULL);
+
+    /* stored without priority suffix, matching bacnet_basic */
+    bacnet_storage_key_init(
+        &key, OBJECT_CHANNEL, instance, PROP_PRESENT_VALUE,
+        BACNET_STORAGE_ARRAY_INDEX_NONE);
+    rc = bacnet_storage_get(&key, stored, sizeof(stored));
+    zassert_equal(rc, wp_data.application_data_len, NULL);
+    zassert_mem_equal(stored, wp_data.application_data, rc, NULL);
+
+    /* not stored under priority suffix */
+    bacnet_storage_key_init(
+        &key, OBJECT_CHANNEL, instance, PROP_PRESENT_VALUE, wp_data.priority);
+    rc = bacnet_storage_get(&key, stored, sizeof(stored));
+    zassert_equal(rc, -ENOENT, NULL);
+
+    /* round-trip restore from NVS updates Channel Present_Value */
+    zassert_true(
+        bacnet_settings_write_property_restore(device_restore_cb, NULL), NULL);
+    pv = Channel_Present_Value(instance);
+    zassert_not_null(pv, NULL);
+    zassert_equal(pv->tag, BACNET_APPLICATION_TAG_REAL, NULL);
+    zassert_within(pv->type.Real, 75.0f, 0.0001f, NULL);
+
+    zassert_equal(bacnet_storage_clear(), 0, NULL);
+}
+#endif
 
 ZTEST_SUITE(bacnet_storage, NULL, NULL, NULL, NULL, NULL);
