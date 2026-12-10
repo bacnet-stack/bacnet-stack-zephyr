@@ -42,6 +42,14 @@ static uint16_t BIP_Port = htons(CONFIG_BACDL_BIP_PORT);
 static struct in_addr BIP_Address;
 /* IP broadcast address - stored here in network byte order */
 static struct in_addr BIP_Broadcast_Addr;
+/* IP netmask - stored here in network byte order */
+static struct in_addr BIP_Netmask;
+/* true when the netmask was configured by bip_set_subnet_prefix() */
+static bool BIP_Netmask_Configured;
+/* true when the broadcast was configured by bip_set_broadcast_addr() */
+static bool BIP_Broadcast_Configured;
+/* true when the address was applied to the network interface */
+static bool BIP_Interface_Configured;
 
 /* Used by inet_ntoa */
 #if CONFIG_BACNETSTACK_LOG_LEVEL
@@ -132,6 +140,22 @@ void bip_get_broadcast_address(BACNET_ADDRESS *dest)
 }
 
 /**
+ * @brief Derive the broadcast address from the address and netmask,
+ *  unless the broadcast address was explicitly configured
+ */
+static void bip_update_derived_broadcast(void)
+{
+    if (BIP_Broadcast_Configured) {
+        return;
+    }
+    if ((BIP_Address.s_addr != 0) && (BIP_Netmask.s_addr != 0)) {
+        BIP_Broadcast_Addr.s_addr = BIP_Address.s_addr | ~BIP_Netmask.s_addr;
+    } else {
+        BIP_Broadcast_Addr.s_addr = 0;
+    }
+}
+
+/**
  * @brief Set the BACnet/IP address
  * @param addr - network IPv4 address
  * @return true if the address was set
@@ -139,7 +163,17 @@ void bip_get_broadcast_address(BACNET_ADDRESS *dest)
 bool bip_set_addr(const BACNET_IP_ADDRESS *addr)
 {
     if (addr) {
-        memcpy(&BIP_Address.s_addr, &addr->address[0], IP_ADDRESS_MAX);
+        if (memcmp(&BIP_Address.s_addr, &addr->address[0], IP_ADDRESS_MAX) !=
+            0) {
+            memcpy(&BIP_Address.s_addr, &addr->address[0], IP_ADDRESS_MAX);
+            /* the new address must be applied to the interface */
+            BIP_Interface_Configured = false;
+            if (!BIP_Netmask_Configured) {
+                /* a learned netmask belongs to the previous address */
+                BIP_Netmask.s_addr = 0;
+            }
+            bip_update_derived_broadcast();
+        }
         BIP_Port = htons(addr->port);
         return true;
     }
@@ -170,6 +204,7 @@ bool bip_set_broadcast_addr(const BACNET_IP_ADDRESS *addr)
 {
     if (addr) {
         memcpy(&BIP_Broadcast_Addr.s_addr, &addr->address[0], IP_ADDRESS_MAX);
+        BIP_Broadcast_Configured = true;
         return true;
     }
     return false;
@@ -192,34 +227,52 @@ bool bip_get_broadcast_addr(BACNET_IP_ADDRESS *addr)
 
 /**
  * @brief Set the BACnet/IP subnet mask CIDR prefix
+ * @param prefix - subnet mask CIDR prefix 1..32
  * @return true if the subnet mask CIDR prefix is set
  */
 bool bip_set_subnet_prefix(uint8_t prefix)
 {
-    ARG_UNUSED(prefix);
-    /* not something we do within this driver */
-    return false;
+    uint32_t mask = 0;
+
+    if ((prefix == 0) || (prefix > 32)) {
+        return false;
+    }
+
+    mask = (prefix == 32) ? UINT32_MAX : (UINT32_MAX << (32 - prefix));
+    BIP_Netmask.s_addr = htonl(mask);
+    BIP_Netmask_Configured = true;
+
+    if (BIP_Address.s_addr != 0) {
+        /* the prefix replaces any previously configured broadcast */
+        BIP_Broadcast_Configured = false;
+        bip_update_derived_broadcast();
+    }
+
+    return true;
 }
 
 /**
  * @brief Get the BACnet/IP subnet mask CIDR prefix
- * @return subnet mask CIDR prefix 1..32
+ * @return subnet mask CIDR prefix 1..32, or 0 if not set or non-contiguous
  */
 uint8_t bip_get_subnet_prefix(void)
 {
-    uint32_t address = 0;
-    uint32_t broadcast = 0;
-    uint32_t mask = 0xFFFFFFFE;
+    uint32_t mask = 0;
     uint8_t prefix = 0;
 
-    address = BIP_Address.s_addr;
-    broadcast = BIP_Broadcast_Addr.s_addr;
-    /* calculate the subnet prefix from the broadcast address */
-    for (prefix = 1; prefix <= 32; prefix++) {
-        if ((address | mask) == broadcast) {
-            break;
-        }
+    mask = ntohl(BIP_Netmask.s_addr);
+    if (mask == 0) {
+        return 0;
+    }
+
+    while ((mask & 0x80000000U) != 0) {
+        prefix++;
         mask = mask << 1;
+    }
+
+    if (mask != 0) {
+        /* non-contiguous netmask */
+        return 0;
     }
 
     return prefix;
@@ -530,12 +583,21 @@ void bip_set_interface(const char *ifname)
                 net_addr_ntop(
                     AF_INET, &BIP_Address, hr_addr, NET_IPV4_ADDR_LEN));
 
-            net_if_ipv4_set_netmask_by_addr(
-                iface, &BIP_Address, &BIP_Broadcast_Addr);
-            LOG_INF(
-                "static IPv4 netmask: %s",
-                net_addr_ntop(
-                    AF_INET, &BIP_Broadcast_Addr, hr_addr, NET_IPV4_ADDR_LEN));
+            if (BIP_Netmask_Configured) {
+                net_if_ipv4_set_netmask_by_addr(
+                    iface, &BIP_Address, &BIP_Netmask);
+            } else {
+                BIP_Netmask =
+                    net_if_ipv4_get_netmask_by_addr(iface, &BIP_Address);
+            }
+            bip_update_derived_broadcast();
+            BIP_Interface_Configured = true;
+            if (BIP_Netmask.s_addr != 0) {
+                LOG_INF(
+                    "static IPv4 netmask: %s",
+                    net_addr_ntop(
+                        AF_INET, &BIP_Netmask, hr_addr, NET_IPV4_ADDR_LEN));
+            }
             return;
         }
 #if defined(CONFIG_BACDL_BIP_ADDRESS_INDEX)
@@ -559,7 +621,9 @@ void bip_set_interface(const char *ifname)
                 ~if_addr->netmask.s4_addr[x];
         }
         bip_set_addr(&unicast);
-        bip_set_broadcast_addr(&broadcast);
+        BIP_Netmask = if_addr->netmask;
+        bip_update_derived_broadcast();
+        BIP_Interface_Configured = true;
         LOG_INF(
             "BACnet/IP Unicast: %u.%u.%u.%u:%d", unicast.address[0],
             unicast.address[1], unicast.address[2], unicast.address[3],
@@ -632,12 +696,12 @@ bool bip_init(const char *ifname)
     int sock_fd;
     struct sockaddr_in sin = { 0 };
 
-    /* Only call bip_set_interface() if we don't have an address yet.
-     * On re-init after bip_cleanup() (port change / enable-disable cycle)
-     * BIP_Address is already populated from the initial DHCP assignment, so
-     * calling bip_set_interface() again would try to re-add a MANUAL address
+    /* Only call bip_set_interface() if the address has not been applied to
+     * the interface yet. On re-init after bip_cleanup() (port change /
+     * enable-disable cycle) the address is already applied, so calling
+     * bip_set_interface() again would try to re-add a MANUAL address
      * on top of the DHCP one and corrupt the interface netmask. */
-    if (BIP_Address.s_addr == 0) {
+    if (!BIP_Interface_Configured) {
         bip_set_interface(ifname);
     }
 
@@ -688,9 +752,9 @@ void bip_cleanup(void)
 {
     LOG_DBG("bip_cleanup()");
 
-    /* Only close the sockets — preserve BIP_Address and BIP_Broadcast_Addr so
-     * that a subsequent bip_init() takes the static (non-blocking) path in
-     * bip_set_interface() instead of blocking on wait_for_net_event() again. */
+    /* Only close the sockets — preserve BIP_Address, BIP_Broadcast_Addr, and
+     * BIP_Netmask so that a subsequent bip_init() does not need to
+     * configure the interface or wait for an address again. */
     if (BIP_Socket != -1) {
         zsock_close(BIP_Socket);
     }
@@ -703,3 +767,20 @@ void bip_cleanup(void)
 
     return;
 }
+
+#if defined(CONFIG_BACDL_BIP_TEST_HOOKS)
+/**
+ * @brief Reset all datalink state to the power-up defaults, for unit tests
+ */
+void bip_test_reset(void)
+{
+    bip_cleanup();
+    memset(&BIP_Address, 0, sizeof(BIP_Address));
+    memset(&BIP_Broadcast_Addr, 0, sizeof(BIP_Broadcast_Addr));
+    memset(&BIP_Netmask, 0, sizeof(BIP_Netmask));
+    BIP_Netmask_Configured = false;
+    BIP_Broadcast_Configured = false;
+    BIP_Interface_Configured = false;
+    BIP_Port = htons(CONFIG_BACDL_BIP_PORT);
+}
+#endif
